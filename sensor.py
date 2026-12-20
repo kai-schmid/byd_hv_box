@@ -36,7 +36,6 @@ from homeassistant.helpers.update_coordinator import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-DOMAIN = "byd_hv_box"
 UPDATE_INTERVAL = timedelta(seconds=60)
 HTTP_TIMEOUT = (3, 4)  # Connect and read timeouts, in seconds.
 RUN_PAGE = "RunData.asp"
@@ -44,6 +43,8 @@ STATISTICS_PAGE = "StatisticInformation.asp"
 CONF_CELL_VOLTAGES = "cell_voltages"
 CELL_DATA = CONF_CELL_VOLTAGES
 CELL_LABEL = re.compile(r"(CellVol|CellTemp)\[([1-9][0-9]*)\]:?", re.I)
+CELL_VOLTAGE_KEY = re.compile(r"cell_([0-9]+)_voltage")
+MODULE_VOLTAGE_KEY = re.compile(r"(array_[0-9]+_module_[0-9]+)_voltage")
 
 PLATFORM_SCHEMA = SENSOR_PLATFORM_SCHEMA.extend(
     {
@@ -259,7 +260,31 @@ def _module_data(html):
         value = _number(raw, description, value_cell.get_text(" ", strip=True))
         if value is not None:
             readings[key] = value
+    readings.update(_voltage_extremes(readings))
     return array, module, modules, readings
+
+
+def _voltage_extremes(readings):
+    """Name the cells with the highest and lowest voltage of one module.
+
+    Report the cell numbers and their voltages. If several cells share an
+    extreme, the lowest cell number is reported.
+    """
+    cells = {
+        int(match[1]): value
+        for key, value in readings.items()
+        if (match := CELL_VOLTAGE_KEY.fullmatch(key))
+    }
+    if not cells:
+        return {}
+    highest = max(cells, key=lambda cell: (cells[cell], -cell))
+    lowest = min(cells, key=lambda cell: (cells[cell], cell))
+    return {
+        "max_voltage_cell_number": highest,
+        "min_voltage_cell_number": lowest,
+        "max_cell_voltage": cells[highest],
+        "min_cell_voltage": cells[lowest],
+    }
 
 
 def _module_values(array, module, readings):
@@ -267,10 +292,27 @@ def _module_values(array, module, readings):
     return {f"{prefix}_{key}": value for key, value in readings.items()}
 
 
+def _module_power(values, current):
+    """Estimate each module's power as module voltage times the system current.
+
+    The battery reports no current per module. The modules of an array are
+    connected in series, so the same current flows through each of them.
+    """
+    if current is None:
+        return {}
+    return {
+        f"{match[1]}_power": round(value * current, 1) + 0.0  # + 0.0 turns -0.0 into 0.0
+        for key, value in values.items()
+        if (match := MODULE_VOLTAGE_KEY.fullmatch(key))
+    }
+
+
 def _module_sensor(key):
     name = key.replace("_", " ").title()
-    if key.endswith(("_serial_number", "_balance_ctrl")):
+    if key.endswith(("_max_voltage_cell_number", "_min_voltage_cell_number", "_serial_number", "_balance_ctrl")):
         return _sensor(key, name, state_class=None)
+    if key.endswith("_power"):
+        return _sensor(key, name, UnitOfPower.WATT, SensorDeviceClass.POWER)
     if "_temperature_sensor_" in key:
         return _sensor(key, name, UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE)
     return _sensor(key, name, UnitOfElectricPotential.VOLT, SensorDeviceClass.VOLTAGE)
@@ -404,6 +446,9 @@ class BydCoordinator(DataUpdateCoordinator[dict[str, dict[str, float | int | str
                     errors[page] = "HTTP 200 ohne erkennbare BYD-Messwerte (HTML oder Anmeldung prüfen)"
             if self._add_cell_entities is not None and run_html is not None:
                 if cell_data := self._read_cells(session, run_html, errors):
+                    cell_data.update(
+                        _module_power(cell_data, data[RUN_PAGE].get("current"))
+                    )
                     data[CELL_DATA] = cell_data
         return data, errors
 
