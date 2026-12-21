@@ -14,6 +14,26 @@
           "host": "IP-Adresse oder Hostname des Akkus, zum Beispiel 192.168.1.50.",
           "cell_voltages": "Liest zusätzlich einzelne Zellspannungen und Modul-Diagnosewerte. Dabei wechselt bei jeder Aktualisierung kurz das Modul, das die Weboberfläche des Akkus anzeigt."
         }
+      },
+      "reconfigure": {
+        "title": "Verbindung ändern",
+        "description": "Ändere die Adresse oder die Zugangsdaten deines Akkus. Deine Sensoren und ihr Verlauf bleiben gleich, auch wenn sich die Adresse ändert.",
+        "data": {
+          "host": "Host",
+          "username": "Benutzername",
+          "password": "Passwort"
+        },
+        "data_description": {
+          "host": "IP-Adresse oder Hostname des Akkus, zum Beispiel 192.168.1.50."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Erneut anmelden",
+        "description": "Der Akku unter {host} hat den gespeicherten Benutzernamen oder das Passwort abgelehnt. Gib die aktuellen Zugangsdaten seiner Weboberfläche ein.",
+        "data": {
+          "username": "Benutzername",
+          "password": "Passwort"
+        }
       }
     },
     "error": {
@@ -23,7 +43,9 @@
       "no_data": "Die Seite ist erreichbar, enthält aber keine erkennbaren BYD-Messwerte."
     },
     "abort": {
-      "already_configured": "Dieser Akku ist bereits eingerichtet."
+      "already_configured": "Dieser Akku ist bereits eingerichtet.",
+      "reauth_successful": "Die neuen Zugangsdaten wurden gespeichert.",
+      "reconfigure_successful": "Die Verbindung wurde aktualisiert."
     }
   },
   "options": {

@@ -18,6 +18,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import SOURCE_IMPORT
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.const import (
     CONF_HOST,
     CONF_PASSWORD,
@@ -38,7 +39,7 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 
-from .const import CONF_CELL_VOLTAGES, DOMAIN
+from .const import CONF_CELL_VOLTAGES, CONF_ID_PREFIX, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 UPDATE_INTERVAL = timedelta(seconds=60)
@@ -477,6 +478,9 @@ class BydCoordinator(DataUpdateCoordinator[dict[str, dict[str, float | int | str
             ):
                 _LOGGER.warning("%s: %s: %s", self.name, page, error)
         self._last_errors = errors
+        if not data and errors and all(e.startswith("HTTP 401") for e in errors.values()):
+            # Starts the re-authentication flow in the user interface.
+            raise ConfigEntryAuthFailed("Benutzername oder Passwort wurden abgelehnt")
         if not data:
             raise UpdateFailed("; ".join(f"{page}: {error}" for page, error in errors.items()))
         return data
@@ -523,6 +527,7 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the sensors of one config entry."""
     host = entry.data[CONF_HOST]
+    id_prefix = entry.data.get(CONF_ID_PREFIX, host)
     cell_voltages = entry.options.get(
         CONF_CELL_VOLTAGES, entry.data.get(CONF_CELL_VOLTAGES, False)
     )
@@ -531,7 +536,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         async_add_entities(
             BydHvBoxSensor(
                 coordinator, host, CELL_DATA,
-                _module_sensor(key),
+                _module_sensor(key), id_prefix,
             )
             for key in keys
         )
@@ -544,7 +549,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     # Raises ConfigEntryNotReady if the battery cannot be read, so HA retries.
     await coordinator.async_config_entry_first_refresh()
     async_add_entities(
-        BydHvBoxSensor(coordinator, host, page, description)
+        BydHvBoxSensor(coordinator, host, page, description, id_prefix)
         for page, descriptions in ((RUN_PAGE, RUN_SENSORS), (STATISTICS_PAGE, STATISTICS_SENSORS))
         for description in descriptions
     )
@@ -553,13 +558,16 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class BydHvBoxSensor(CoordinatorEntity[BydCoordinator], SensorEntity):
     """Expose one field from the shared snapshot."""
 
-    def __init__(self, coordinator, host, page, description):
+    def __init__(self, coordinator, host, page, description, id_prefix=None):
         super().__init__(coordinator)
         self._page = page
         self.entity_description = description
-        self._attr_unique_id = f"{host}_{description.key}"
+        # Unique IDs follow the address the entry was first set up with, so a
+        # new address later does not create new entities.
+        id_prefix = id_prefix or host
+        self._attr_unique_id = f"{id_prefix}_{description.key}"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, host)},
+            identifiers={(DOMAIN, id_prefix)},
             name=f"BYD Battery-Box HV ({host})",
             manufacturer="BYD",
             model="Battery-Box HV",

@@ -12,6 +12,7 @@ a real page, so they protect the parsing logic against regressions but do not
 prove that a given firmware still produces this structure.
 """
 
+import ast
 import asyncio
 import dataclasses
 import importlib.util
@@ -144,7 +145,11 @@ def _install_homeassistant_stub():
         IssueSeverity=SimpleNamespace(WARNING="warning"),
     )
     device_registry = _module("homeassistant.helpers.device_registry", DeviceInfo=dict)
+    exceptions = _module(
+        "homeassistant.exceptions", ConfigEntryAuthFailed=type("ConfigEntryAuthFailed", (Exception,), {})
+    )
     homeassistant.config_entries = config_entries
+    homeassistant.exceptions = exceptions
     helpers.issue_registry = issue_registry
     helpers.device_registry = device_registry
     homeassistant.components = components
@@ -780,6 +785,77 @@ class SetupTests(unittest.TestCase):
         self.assertTrue(all(entity._page == sensor.CELL_DATA for entity in added))
 
 
+class AuthFailureTests(unittest.TestCase):
+    def update(self, errors, data=None):
+        async def run_in_executor(func):
+            return data or {}, errors
+
+        coordinator = make_coordinator()
+        coordinator.hass = SimpleNamespace(async_add_executor_job=run_in_executor)
+        coordinator.name = "BYD"
+        coordinator.last_update_success = True
+        coordinator._last_errors = {}
+        return asyncio.run(coordinator._async_update_data())
+
+    def test_rejected_login_starts_reauthentication(self):
+        with self.assertRaises(sensor.ConfigEntryAuthFailed):
+            self.update({sensor.RUN_PAGE: "HTTP 401 bei Basic-Authentifizierung (x)",
+                         sensor.STATISTICS_PAGE: "HTTP 401 bei Basic-Authentifizierung (x)"})
+
+    def test_other_failures_stay_plain_update_failures(self):
+        for errors in (
+            {sensor.RUN_PAGE: "HTTP 500"},
+            {sensor.RUN_PAGE: "HTTP 401 bei Basic-Authentifizierung (x)", sensor.STATISTICS_PAGE: "HTTP 500"},
+        ):
+            with self.subTest(errors=errors):
+                with self.assertRaises(sensor.UpdateFailed):
+                    self.update(errors)
+
+    def test_partial_401_with_data_is_no_reauthentication(self):
+        data = self.update(
+            {sensor.STATISTICS_PAGE: "HTTP 401 bei Basic-Authentifizierung (x)"},
+            data={sensor.RUN_PAGE: {"current": 1.0}},
+        )
+        self.assertEqual(data, {sensor.RUN_PAGE: {"current": 1.0}})
+
+
+class StableIdTests(unittest.TestCase):
+    def test_unique_id_and_device_follow_the_first_address(self):
+        coordinator = SimpleNamespace(data={})
+        entity = sensor.BydHvBoxSensor(
+            coordinator, "192.0.2.99", sensor.RUN_PAGE, sensor.RUN_SENSORS[0], "192.0.2.1"
+        )
+        self.assertEqual(entity._attr_unique_id, "192.0.2.1_arrayvoltage")
+        self.assertEqual(entity._attr_device_info["identifiers"], {("byd_hv_box", "192.0.2.1")})
+        self.assertEqual(entity._attr_device_info["configuration_url"], "http://192.0.2.99/")
+
+    def entities(self, data):
+        created = []
+
+        class FakeCoordinator:
+            def __init__(self, hass, host, username, password, add_cells, config_entry):
+                self.data = {}
+
+            async def async_config_entry_first_refresh(self):
+                pass
+
+        entities = []
+        entry = SimpleNamespace(data=data, options={})
+        with mock.patch.object(sensor, "BydCoordinator", FakeCoordinator):
+            asyncio.run(sensor.async_setup_entry(None, entry, entities.extend))
+        return entities
+
+    def test_entry_with_a_new_address_keeps_the_old_ids(self):
+        entities = self.entities(
+            {"host": "192.0.2.99", "id_prefix": "192.0.2.1", "username": "u", "password": "p"}
+        )
+        self.assertTrue(all(e._attr_unique_id.startswith("192.0.2.1_") for e in entities))
+
+    def test_entry_without_prefix_uses_the_host_like_before(self):
+        entities = self.entities({"host": "192.0.2.1", "username": "u", "password": "p"})
+        self.assertTrue(all(e._attr_unique_id.startswith("192.0.2.1_") for e in entities))
+
+
 class PackageFileTests(unittest.TestCase):
     PACKAGE = SENSOR_PATH.parent
 
@@ -833,6 +909,22 @@ class PackageFileTests(unittest.TestCase):
             returned, {"invalid_host", "cannot_connect", "invalid_auth", "no_data"}
         )
         self.assertEqual(returned, set(errors))
+
+    def test_every_flow_step_is_translated(self):
+        translations = json.loads((self.PACKAGE / "translations" / "en.json").read_text())
+        known = set(translations["config"]["step"]) | set(translations["options"]["step"])
+        tree = ast.parse((self.PACKAGE / "config_flow.py").read_text())
+        used = {
+            node.value.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.keyword)
+            and node.arg == "step_id"
+            and isinstance(node.value, ast.Constant)
+        }
+        self.assertEqual(used, {"user", "reconfigure", "reauth_confirm", "init"})
+        self.assertLessEqual(used, known)
+        for reason in ("reauth_successful", "reconfigure_successful", "already_configured"):
+            self.assertIn(reason, translations["config"]["abort"])
 
     def test_deprecated_yaml_issue_is_translated(self):
         issues = json.loads((self.PACKAGE / "translations" / "en.json").read_text())[

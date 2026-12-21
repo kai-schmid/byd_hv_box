@@ -14,6 +14,26 @@
           "host": "IP address or host name of the battery, for example 192.168.1.50.",
           "cell_voltages": "Also read individual cell voltages and module diagnostics. This briefly switches the module shown in the battery's web interface during each refresh."
         }
+      },
+      "reconfigure": {
+        "title": "Change the connection",
+        "description": "Change the address or the credentials of your battery. Your sensors and their history stay the same, even if the address changes.",
+        "data": {
+          "host": "Host",
+          "username": "Username",
+          "password": "Password"
+        },
+        "data_description": {
+          "host": "IP address or host name of the battery, for example 192.168.1.50."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "The battery at {host} rejected the stored username or password. Enter the current credentials of its web interface.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
       }
     },
     "error": {
@@ -23,7 +43,9 @@
       "no_data": "The page was reached but contains no recognizable BYD readings."
     },
     "abort": {
-      "already_configured": "This battery is already set up."
+      "already_configured": "This battery is already set up.",
+      "reauth_successful": "The new credentials were saved.",
+      "reconfigure_successful": "The connection was updated."
     }
   },
   "options": {

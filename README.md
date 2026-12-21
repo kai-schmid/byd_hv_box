@@ -29,6 +29,8 @@ Die Überwachung einzelner Zellspannungen wurde an einer älteren BYD Battery-Bo
 
 Die Einstellung **Zellen und Module überwachen** änderst du später unter **Einstellungen → Geräte & Dienste → BYD HV BOX → Konfigurieren**. Die Integration lädt sich danach selbst neu.
 
+Ändert sich die Adresse oder das Passwort des Akkus, öffnest du unter **Einstellungen → Geräte & Dienste → BYD HV BOX** das Menü (⋮) des Eintrags und wählst **Neu konfigurieren**. Deine Sensoren und ihr Verlauf bleiben dabei erhalten, auch wenn sich die Adresse ändert. Lehnt der Akku die gespeicherten Zugangsdaten ab, zeigt Home Assistant selbst eine Meldung an, über die du die neuen Zugangsdaten eingibst.
+
 Die Integration spricht mit dem Akku über unverschlüsseltes `http://`. Benutzername und Passwort laufen daher unverschlüsselt durch dein lokales Netzwerk. Nutze sie nur in einem Netzwerk, dem du vertraust.
 
 #### Update von der YAML-Konfiguration
@@ -136,6 +138,8 @@ Individual cell voltage monitoring was tested on a legacy BYD Battery-Box HV 10.
 4. Enter your battery’s local address and the credentials of its web interface. **Monitor cells and modules** switches on the individual cell voltages and the module diagnostics. When you submit the form, the integration checks that it can reach the battery and that the login is accepted.
 
 You can change **Monitor cells and modules** later under **Settings → Devices & services → BYD HV BOX → Configure**. The integration reloads itself afterwards.
+
+If the address or the password of the battery changes, open the menu (⋮) of the entry under **Settings → Devices & services → BYD HV BOX** and choose **Reconfigure**. Your sensors and their history stay the same, even if the address changes. If the battery rejects the stored credentials, Home Assistant shows a notice itself, and you enter the new credentials there.
 
 The integration talks to the battery over plain `http://`, so the username and password cross your local network unencrypted. Use it only on a network you trust.
 
