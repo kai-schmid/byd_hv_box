@@ -2,10 +2,12 @@
     "domain": "byd_hv_box",
     "name": "BYD HV BOX",
     "codeowners": ["@ToniBecause"],
+    "config_flow": true,
     "dependencies": [],
     "documentation": "https://github.com/ToniBecause/byd_hv_box",
+    "integration_type": "device",
     "iot_class": "local_polling",
     "issue_tracker": "https://github.com/ToniBecause/byd_hv_box/issues",
     "requirements": ["requests", "beautifulsoup4"],
-    "version": "0.1"
+    "version": "0.2.0"
 }

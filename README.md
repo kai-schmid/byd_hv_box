@@ -9,7 +9,7 @@
 ### Funktionen
 
 - **Gemeinsame Abfrage** — Ein einziger Daten-Coordinator von Home Assistant aktualisiert die Messwerte alle 60 Sekunden. Alle Sensoren nutzen dieselben Ergebnisse. Die Netzwerkanfragen laufen im Hintergrund, mit Zeitlimits für Verbindungsaufbau und Lesen.
-- **Optionale Zell- und Modulüberwachung** — Mit `cell_voltages` liest die Integration einzelne Zellspannungen, Modul-Seriennummern, Modulspannungen, Zellspannungsdifferenzen, Temperaturmessungen und den bei jeder Zelle angezeigten `BalanceCtrl`-Zustand. Die Nummern der Module, Zellen und Temperatursensoren ermittelt die Integration aus den Daten, die der Akku meldet.
+- **Optionale Zell- und Modulüberwachung** — Mit der Option **Zellen und Module überwachen** (`cell_voltages`) liest die Integration einzelne Zellspannungen, Modul-Seriennummern, Modulspannungen, Zellspannungsdifferenzen, Temperaturmessungen und den bei jeder Zelle angezeigten `BalanceCtrl`-Zustand. Die Nummern der Module, Zellen und Temperatursensoren ermittelt die Integration aus den Daten, die der Akku meldet.
 - **Leistung in Watt** — Die Integration rechnet Leistung, die in Kilowatt gemeldet wird, in Watt um. Hat das Leistungsfeld keine erkannte Einheit, nutzt sie Pack-Spannung mal Strom, sofern beide Werte vorliegen.
 - **Anzeigegenauigkeit** — Spannungs-, Strom- und Energiesensoren zeigen standardmäßig drei Nachkommastellen. Die Anzeigeeinstellungen pro Entität in Home Assistant haben Vorrang.
 
@@ -22,9 +22,18 @@ Die Überwachung einzelner Zellspannungen wurde an einer älteren BYD Battery-Bo
 
 ### Installation
 
-1. Kopiere `__init__.py`, `manifest.json` und `sensor.py` nach `custom_components/byd_hv_box/` in deinem Home-Assistant-Konfigurationsordner.
-2. Füge den folgenden Plattform-Eintrag zu deiner `sensor:`-Konfiguration hinzu. Hast du schon einen `sensor:`-Abschnitt, trägst du den Eintrag dort ein. Ersetze die Platzhalter durch die lokale Adresse deines Akkus und die Zugangsdaten seiner Weboberfläche.
-3. Starte Home Assistant neu.
+1. Installiere die Integration über den Marketplace (**Einstellungen → Marketplace**), indem du `https://github.com/ToniBecause/byd_hv_box` als benutzerdefiniertes Repository hinzufügst. Manuell kopierst du den Ordner `custom_components/byd_hv_box/` aus diesem Repository in den Ordner `custom_components/` deines Home-Assistant-Konfigurationsordners.
+2. Starte Home Assistant neu.
+3. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen** und wähle **BYD HV BOX**.
+4. Gib die lokale Adresse deines Akkus und die Zugangsdaten seiner Weboberfläche ein. Mit **Zellen und Module überwachen** schaltest du die einzelnen Zellspannungen und die Modul-Diagnosewerte ein. Beim Speichern prüft die Integration, ob sie den Akku erreicht und die Anmeldung akzeptiert wird.
+
+Die Einstellung **Zellen und Module überwachen** änderst du später unter **Einstellungen → Geräte & Dienste → BYD HV BOX → Konfigurieren**. Die Integration lädt sich danach selbst neu.
+
+Die Integration spricht mit dem Akku über unverschlüsseltes `http://`. Benutzername und Passwort laufen daher unverschlüsselt durch dein lokales Netzwerk. Nutze sie nur in einem Netzwerk, dem du vertraust.
+
+#### Update von der YAML-Konfiguration
+
+Bisher hast du die Integration in der `configuration.yaml` eingetragen. Dieser Eintrag funktioniert weiter: Home Assistant übernimmt `host`, `username`, `password` und `cell_voltages` beim Start in einen Konfigurationseintrag und zeigt eine Reparaturmeldung an. Die Übernahme prüft die Verbindung nicht. Danach entfernst du den Eintrag `platform: byd_hv_box` aus deiner `sensor:`-Konfiguration und startest Home Assistant neu. Die eindeutigen IDs der Sensoren bleiben gleich, sodass Home Assistant ihre registrierten Entitäts-IDs weiterverwenden kann.
 
 ```yaml
 sensor:
@@ -34,17 +43,6 @@ sensor:
     password: !secret byd_password
     cell_voltages: true
 ```
-
-Lege die Zugangsdaten in deiner `secrets.yaml` ab, statt sie in die `configuration.yaml` zu schreiben:
-
-```yaml
-byd_username: YOUR_USERNAME
-byd_password: YOUR_PASSWORD
-```
-
-Die Integration spricht mit dem Akku über unverschlüsseltes `http://`. Benutzername und Passwort laufen daher unverschlüsselt durch dein lokales Netzwerk. Nutze sie nur in einem Netzwerk, dem du vertraust.
-
-`cell_voltages` ist standardmäßig `false`. Mit `true` schaltest du sowohl die einzelnen Zellspannungen als auch die Modul-Diagnosewerte ein. Bestehende Installationen können ihre aktuellen Werte für `host`, `username` und `password` behalten.
 
 ### Standard-Sensoren
 
@@ -88,11 +86,11 @@ Die Modul-Diagnosewerte stammen aus denselben Antworten wie die einzelnen Zellsp
 ### Fehlerbehebung
 
 - **Keine BYD-Messwerte** — Prüfe, ob Home Assistant die Weboberfläche des Akkus erreicht. Schau in den Home-Assistant-Logs nach Zeitüberschreitungen oder HTTP-Fehlern. HTTP 401 bedeutet, dass der Akku die Anmeldung der Anfrage abgelehnt hat.
-- **Keine Zell- oder Modulsensoren** — Prüfe, ob `cell_voltages: true` unter `platform: byd_hv_box` gesetzt ist, und starte Home Assistant neu.
+- **Keine Zell- oder Modulsensoren** — Prüfe unter **Einstellungen → Geräte & Dienste → BYD HV BOX → Konfigurieren**, ob **Zellen und Module überwachen** eingeschaltet ist.
 - **Nur ein Modul erscheint** — Schau in den Logs nach Fehlern bei der Modulauswahl. Um die anderen Module zu lesen, muss die Firmware die Anfrage zur Modulauswahl akzeptieren.
 - **Ein Diagnosesensor fehlt** — Prüfe, ob das passende Feld auf der **Run Data**-Seite für dieses Modul vorhanden ist. Die Integration erkennt Sensoren anhand der Felder, die sie lesen kann.
 - **Werte wirken gerundet** — Prüfe die Anzeigegenauigkeit der Entität in Home Assistant. Eine manuelle Einstellung hat Vorrang vor dem Standard der Integration.
-- **Änderungen erscheinen nicht, nachdem `sensor.py` ersetzt wurde** — Starte Home Assistant neu, damit der aktualisierte Python-Code geladen wird.
+- **Änderungen erscheinen nicht, nachdem du Dateien ersetzt hast** — Starte Home Assistant neu, damit der aktualisierte Python-Code geladen wird.
 
 ### Entwicklung
 
@@ -119,7 +117,7 @@ Monitor a legacy BYD Battery-Box HV through its local web interface. The integra
 ### Features
 
 - **Shared polling** — A single Home Assistant data coordinator refreshes the readings every 60 seconds. Sensors share the results. Network requests run in the background with connection and read timeouts.
-- **Optional cell and module monitoring** — Enable `cell_voltages` to read individual cell voltages, module serial numbers, module voltages, cell voltage differences, temperature measurements, and the `BalanceCtrl` state shown for each cell. The integration discovers module, cell, and temperature sensor numbers from the data reported by the battery.
+- **Optional cell and module monitoring** — Enable **Monitor cells and modules** (`cell_voltages`) to read individual cell voltages, module serial numbers, module voltages, cell voltage differences, temperature measurements, and the `BalanceCtrl` state shown for each cell. The integration discovers module, cell, and temperature sensor numbers from the data reported by the battery.
 - **Power in watts** — The integration converts power reported in kilowatts to watts. If the power field has no recognized unit, it uses pack voltage multiplied by current when both readings are available.
 - **Display precision** — Voltage, current, and energy sensors default to three decimal places. Home Assistant’s per-entity display settings take precedence.
 
@@ -132,9 +130,18 @@ Individual cell voltage monitoring was tested on a legacy BYD Battery-Box HV 10.
 
 ### Installation
 
-1. Copy `__init__.py`, `manifest.json`, and `sensor.py` into `custom_components/byd_hv_box/` under your Home Assistant configuration directory.
-2. Add the following platform entry to your `sensor:` configuration. If you already have a `sensor:` section, add the entry under that section. Replace the placeholders with your battery’s local address and web interface credentials.
-3. Restart Home Assistant.
+1. Install the integration through the Marketplace (**Settings → Marketplace**) by adding `https://github.com/ToniBecause/byd_hv_box` as a custom repository. To install manually, copy the `custom_components/byd_hv_box/` folder from this repository into the `custom_components/` folder of your Home Assistant configuration directory.
+2. Restart Home Assistant.
+3. Open **Settings → Devices & services → Add integration** and choose **BYD HV BOX**.
+4. Enter your battery’s local address and the credentials of its web interface. **Monitor cells and modules** switches on the individual cell voltages and the module diagnostics. When you submit the form, the integration checks that it can reach the battery and that the login is accepted.
+
+You can change **Monitor cells and modules** later under **Settings → Devices & services → BYD HV BOX → Configure**. The integration reloads itself afterwards.
+
+The integration talks to the battery over plain `http://`, so the username and password cross your local network unencrypted. Use it only on a network you trust.
+
+#### Updating from the YAML configuration
+
+Earlier versions were configured in `configuration.yaml`. That entry keeps working: at startup, Home Assistant imports `host`, `username`, `password`, and `cell_voltages` into a config entry and shows a repair notice. The import does not test the connection. Afterwards, remove the `platform: byd_hv_box` entry from your `sensor:` configuration and restart Home Assistant. The sensors keep their unique IDs, so Home Assistant can reuse their registered entity IDs.
 
 ```yaml
 sensor:
@@ -144,17 +151,6 @@ sensor:
     password: !secret byd_password
     cell_voltages: true
 ```
-
-Store the credentials in your `secrets.yaml` instead of writing them into `configuration.yaml`:
-
-```yaml
-byd_username: YOUR_USERNAME
-byd_password: YOUR_PASSWORD
-```
-
-The integration talks to the battery over plain `http://`, so the username and password cross your local network unencrypted. Use it only on a network you trust.
-
-`cell_voltages` defaults to `false`. Set it to `true` to enable both individual cell voltages and module diagnostics. Existing installations can keep their current `host`, `username`, and `password` values.
 
 ### Standard sensors
 
@@ -198,11 +194,11 @@ Module diagnostics are read from the same responses as the individual cell volta
 ### Troubleshooting
 
 - **No BYD readings** — Check that Home Assistant can reach the battery’s web interface. Check the Home Assistant logs for timeouts or HTTP errors. HTTP 401 indicates that the battery rejected the request’s authentication.
-- **No cell or module sensors** — Check that `cell_voltages: true` is set under `platform: byd_hv_box`, then restart Home Assistant.
+- **No cell or module sensors** — Check under **Settings → Devices & services → BYD HV BOX → Configure** that **Monitor cells and modules** is switched on.
 - **Only one module appears** — Check the logs for module selection errors. Reading the other modules requires the firmware to accept the module selection request.
 - **A diagnostic sensor is missing** — Check whether the corresponding field is present on the **Run Data** page for that module. The integration discovers sensors from the fields it can read.
 - **Values look rounded** — Check the entity’s display precision in Home Assistant. A manual setting overrides the integration’s default.
-- **Changes do not appear after replacing `sensor.py`** — Restart Home Assistant to load the updated Python code.
+- **Changes do not appear after replacing files** — Restart Home Assistant to load the updated Python code.
 
 ### Development
 

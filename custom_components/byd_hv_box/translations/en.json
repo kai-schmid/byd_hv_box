@@ -1,0 +1,48 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "BYD Battery-Box HV",
+        "description": "Enter the local address and the web interface credentials of your battery. The connection uses plain HTTP, so the username and password cross your network unencrypted.",
+        "data": {
+          "host": "Host",
+          "username": "Username",
+          "password": "Password",
+          "cell_voltages": "Monitor cells and modules"
+        },
+        "data_description": {
+          "host": "IP address or host name of the battery, for example 192.168.1.50.",
+          "cell_voltages": "Also read individual cell voltages and module diagnostics. This briefly switches the module shown in the battery's web interface during each refresh."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "The battery's web interface could not be reached.",
+      "invalid_auth": "The battery rejected the username or password.",
+      "invalid_host": "Enter only an IP address or host name, without http:// or a path.",
+      "no_data": "The page was reached but contains no recognizable BYD readings."
+    },
+    "abort": {
+      "already_configured": "This battery is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "BYD Battery-Box HV",
+        "data": {
+          "cell_voltages": "Monitor cells and modules"
+        },
+        "data_description": {
+          "cell_voltages": "Also read individual cell voltages and module diagnostics. This briefly switches the module shown in the battery's web interface during each refresh."
+        }
+      }
+    }
+  },
+  "issues": {
+    "deprecated_yaml": {
+      "title": "BYD HV BOX: YAML configuration is deprecated",
+      "description": "Your BYD HV BOX sensors were imported from `configuration.yaml` into a config entry. Remove the `platform: byd_hv_box` entry from your `sensor:` configuration and restart Home Assistant. Change the cell and module monitoring later under Settings > Devices & services > BYD HV BOX > Configure."
+    }
+  }
+}

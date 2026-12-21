@@ -17,6 +17,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
+from homeassistant.config_entries import SOURCE_IMPORT
 from homeassistant.const import (
     CONF_HOST,
     CONF_PASSWORD,
@@ -29,19 +30,23 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import (
     CoordinatorEntity,
     DataUpdateCoordinator,
     UpdateFailed,
 )
 
+from .const import CONF_CELL_VOLTAGES, DOMAIN
+
 _LOGGER = logging.getLogger(__name__)
 UPDATE_INTERVAL = timedelta(seconds=60)
 HTTP_TIMEOUT = (3, 4)  # Connect and read timeouts, in seconds.
 RUN_PAGE = "RunData.asp"
 STATISTICS_PAGE = "StatisticInformation.asp"
-CONF_CELL_VOLTAGES = "cell_voltages"
 CELL_DATA = CONF_CELL_VOLTAGES
+HOST = re.compile(r"[A-Za-z0-9._:\[\]-]+")
 CELL_LABEL = re.compile(r"(CellVol|CellTemp)\[([1-9][0-9]*)\]:?", re.I)
 CELL_VOLTAGE_KEY = re.compile(r"cell_([0-9]+)_voltage")
 MODULE_VOLTAGE_KEY = re.compile(r"(array_[0-9]+_module_[0-9]+)_voltage")
@@ -337,11 +342,13 @@ def _parse_statistics(html):
 class BydCoordinator(DataUpdateCoordinator[dict[str, dict[str, float | int | str]]]):
     """Share one refresh of the system and optional cell readings."""
 
-    def __init__(self, hass, host, username, password, add_cell_entities=None):
+    def __init__(
+        self, hass, host, username, password, add_cell_entities=None, config_entry=None
+    ):
         super().__init__(
             hass,
             _LOGGER,
-            config_entry=None,
+            config_entry=config_entry,
             name=f"BYD HV BOX ({host})",
             update_interval=UPDATE_INTERVAL,
             always_update=False,
@@ -475,9 +482,50 @@ class BydCoordinator(DataUpdateCoordinator[dict[str, dict[str, float | int | str
         return data
 
 
+def validate_connection(host, username, password):
+    """Check host, login and Run Data page. Return "ok" or a config flow error key."""
+    if not HOST.fullmatch(host):
+        return "invalid_host"
+    try:
+        response = requests.get(
+            f"http://{host}/asp/{RUN_PAGE}",
+            auth=HTTPBasicAuth(username, password),
+            timeout=HTTP_TIMEOUT,
+            allow_redirects=False,
+        )
+    except requests.RequestException:
+        return "cannot_connect"
+    if response.status_code == 401:
+        return "invalid_auth"
+    if response.status_code != 200:
+        return "cannot_connect"
+    return "ok" if _parse_run_data(response.text) else "no_data"
+
+
 async def async_setup_platform(hass, config, async_add_entities, discovery_info=None):
-    """Set up the existing YAML sensor platform."""
-    host = config[CONF_HOST]
+    """Hand an existing YAML configuration over to a config entry."""
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        "deprecated_yaml",
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key="deprecated_yaml",
+    )
+    hass.async_create_task(
+        hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": SOURCE_IMPORT}, data=dict(config)
+        ),
+        f"{DOMAIN} YAML import",
+    )
+
+
+async def async_setup_entry(hass, entry, async_add_entities):
+    """Set up the sensors of one config entry."""
+    host = entry.data[CONF_HOST]
+    cell_voltages = entry.options.get(
+        CONF_CELL_VOLTAGES, entry.data.get(CONF_CELL_VOLTAGES, False)
+    )
 
     def add_cell_entities(keys):
         async_add_entities(
@@ -489,16 +537,17 @@ async def async_setup_platform(hass, config, async_add_entities, discovery_info=
         )
 
     coordinator = BydCoordinator(
-        hass, host, config[CONF_USERNAME], config[CONF_PASSWORD],
-        add_cell_entities if config[CONF_CELL_VOLTAGES] else None,
+        hass, host, entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD],
+        add_cell_entities if cell_voltages else None,
+        config_entry=entry,
     )
+    # Raises ConfigEntryNotReady if the battery cannot be read, so HA retries.
+    await coordinator.async_config_entry_first_refresh()
     async_add_entities(
         BydHvBoxSensor(coordinator, host, page, description)
         for page, descriptions in ((RUN_PAGE, RUN_SENSORS), (STATISTICS_PAGE, STATISTICS_SENSORS))
         for description in descriptions
     )
-    # Start the first refresh without holding up YAML platform setup.
-    hass.async_create_background_task(coordinator.async_refresh(), f"{coordinator.name} initial refresh")
 
 
 class BydHvBoxSensor(CoordinatorEntity[BydCoordinator], SensorEntity):
@@ -509,6 +558,13 @@ class BydHvBoxSensor(CoordinatorEntity[BydCoordinator], SensorEntity):
         self._page = page
         self.entity_description = description
         self._attr_unique_id = f"{host}_{description.key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, host)},
+            name=f"BYD Battery-Box HV ({host})",
+            manufacturer="BYD",
+            model="Battery-Box HV",
+            configuration_url=f"http://{host}/",
+        )
         if description.native_unit_of_measurement in (
             UnitOfElectricPotential.VOLT,
             UnitOfElectricCurrent.AMPERE,

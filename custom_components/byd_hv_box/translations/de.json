@@ -1,0 +1,48 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "BYD Battery-Box HV",
+        "description": "Gib die lokale Adresse und die Zugangsdaten der Weboberfläche deines Akkus ein. Die Verbindung nutzt unverschlüsseltes HTTP, Benutzername und Passwort laufen also unverschlüsselt durch dein Netzwerk.",
+        "data": {
+          "host": "Host",
+          "username": "Benutzername",
+          "password": "Passwort",
+          "cell_voltages": "Zellen und Module überwachen"
+        },
+        "data_description": {
+          "host": "IP-Adresse oder Hostname des Akkus, zum Beispiel 192.168.1.50.",
+          "cell_voltages": "Liest zusätzlich einzelne Zellspannungen und Modul-Diagnosewerte. Dabei wechselt bei jeder Aktualisierung kurz das Modul, das die Weboberfläche des Akkus anzeigt."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Die Weboberfläche des Akkus ist nicht erreichbar.",
+      "invalid_auth": "Der Akku hat Benutzername oder Passwort abgelehnt.",
+      "invalid_host": "Gib nur eine IP-Adresse oder einen Hostnamen ein, ohne http:// und ohne Pfad.",
+      "no_data": "Die Seite ist erreichbar, enthält aber keine erkennbaren BYD-Messwerte."
+    },
+    "abort": {
+      "already_configured": "Dieser Akku ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "BYD Battery-Box HV",
+        "data": {
+          "cell_voltages": "Zellen und Module überwachen"
+        },
+        "data_description": {
+          "cell_voltages": "Liest zusätzlich einzelne Zellspannungen und Modul-Diagnosewerte. Dabei wechselt bei jeder Aktualisierung kurz das Modul, das die Weboberfläche des Akkus anzeigt."
+        }
+      }
+    }
+  },
+  "issues": {
+    "deprecated_yaml": {
+      "title": "BYD HV BOX: YAML-Konfiguration ist veraltet",
+      "description": "Deine BYD-HV-BOX-Sensoren wurden aus der `configuration.yaml` in einen Konfigurationseintrag übernommen. Entferne den Eintrag `platform: byd_hv_box` aus deiner `sensor:`-Konfiguration und starte Home Assistant neu. Die Zell- und Modulüberwachung änderst du später unter Einstellungen > Geräte & Dienste > BYD HV BOX > Konfigurieren."
+    }
+  }
+}
